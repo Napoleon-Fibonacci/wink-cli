@@ -1,4 +1,10 @@
 #!/usr/bin/env node
+/*!
+ * wink-cli - MIT License - Copyright (c) 2026 wink-cli contributors
+ * Bundles wink-ai v1.5.4 - MIT License - Copyright (c) 2026 Nixel
+ * https://github.com/ValdazGT/wink-ai (npm: wink-ai)
+ * Full third-party notice: THIRD-PARTY-NOTICES.md
+ */
 
 // src/cli.js
 import fs10 from "node:fs";

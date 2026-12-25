@@ -6,6 +6,12 @@ Semua kode ada di satu file: `wink.mjs`. Tidak perlu `npm install`.
 
 > Singkatnya: sebut nama fitur + file yang mau diproses, lalu CLI mengunggah file ke server pemrosesan Wink (`vesdk.meitu.com`), menunggu hasilnya, mengunduh, dan menyimpan hasil ke disk.
 
+> **Atribusi / sumber kode**
+> - CLI `wink-cli` dan dokumentasi ini dibuat oleh Ditzzx (`wink-cli`), lisensi MIT.
+> - Engine vesdk di dalam `wink.mjs` adalah pustaka **[wink-ai](https://github.com/ValdazGT/wink-ai)** oleh **Nixel** (npm: `wink-ai` v1.5.4, MIT, `Copyright (c) 2026 Nixel`), dipakai apa adanya tanpa perubahan.
+> - Teks lisensi asli `wink-ai` ada di [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+> - Proyek ini tidak berafiliasi dengan Meitu atau Wink; aplikasi dan servernya milik Meitu (China) Limited.
+
 ---
 
 ## 1. Yang perlu disiapkan
@@ -388,9 +394,10 @@ Lihat daftar lengkap beserta judulnya dengan `node wink.mjs list`.
 
 ```
 wink-cli/
-├─ wink.mjs    CLI standalone (semua kode + engine vesdk, tanpa dependensi)
+├─ wink.mjs                CLI standalone (CLI + engine wink-ai, tanpa dependensi)
 ├─ README.md
-├─ LICENSE      MIT
+├─ LICENSE                  MIT (wink-cli)
+├─ THIRD-PARTY-NOTICES.md  MIT wink-ai (Nixel) + atribusi
 └─ .gitignore
 ```
 
@@ -412,6 +419,11 @@ npm test
 
 ## Kredit & lisensi
 
-- CLI ini: MIT (lihat `LICENSE`).
-- Engine vesdk di dalamnya: [wink-ai](https://github.com/ValdazGT/wink-ai) oleh Nixel, MIT.
+- CLI (`wink-cli`): MIT, Copyright (c) 2026 wink-cli contributors (lihat `LICENSE`).
+- Engine vesdk di dalam `wink.mjs`: **wink-ai v1.5.4** oleh Nixel —
+  https://github.com/ValdazGT/wink-ai (npm: `wink-ai`), lisensi MIT,
+  `Copyright (c) 2026 Nixel`. Teks lisensi aslinya disertakan di
+  `THIRD-PARTY-NOTICES.md` dan di banner atas `wink.mjs`.
+- `wink.mjs` adalah bundel dari CLI `wink-cli` + pustaka `wink-ai`;
+  seluruh kode engine vesdk di dalamnya milik Nixel.
 - Proyek ini tidak berafiliasi dengan Meitu atau Wink.
