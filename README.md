@@ -1,86 +1,318 @@
 # wink-cli
 
-CLI standalone untuk memakai katalog fitur AI Wink (Meitu, `com.meitu.wink`) lewat API `vesdk.meitu.com`, tanpa akun dan tanpa langganan VIP. Semua kode ada di satu file: `wink.mjs`.
+CLI standalone untuk memakai fitur AI Wink (Meitu, `com.meitu.wink`) tanpa akun dan tanpa langganan VIP.
 
-Gate VIP Wink ada di tampilan aplikasi, bukan di API pemrosesan, jadi fitur AI (HD repair, super resolution, AI UHD, penghapus teks/watermark, dll.) bisa dipanggil langsung.
+Semua kode ada di satu file: `wink.mjs`. Tidak perlu `npm install`.
 
-## Instalasi
+> Singkatnya: sebut nama fitur + file yang mau diproses, lalu CLI mengunggah file ke server pemrosesan Wink (`vesdk.meitu.com`), menunggu hasilnya, mengunduh, dan menyimpan hasil ke disk.
 
-Tidak perlu `npm install`. Cukup Node.js 18+ (diuji di Node 20 dan 24):
+---
+
+## 1. Yang perlu disiapkan
+
+- **Node.js 18 atau lebih baru** (diuji di Node 20 dan 24).
+- File yang mau diproses:
+  - foto: `.jpg` / `.jpeg` / `.png`
+  - video: `.mp4`
+- **`ffmpeg`** hanya kalau mau memakai perintah `uhd` (AI UHD untuk video lebih dari 2 detik). Kalau `ffmpeg` tidak ada di PATH, set env `FFMPEG` ke lokasi `ffmpeg.exe`, contoh di PowerShell:
+  `$env:FFMPEG = "C:\ffmpeg\bin\ffmpeg.exe"`
+
+Cek cepat bahwa semuanya siap (offline, tidak mengirim apa pun ke server):
 
 ```bash
-git clone https://github.com/Napoleon-Fibonacci/wink-cli
-cd wink-cli
 node wink.mjs selftest
 ```
 
-`ffmpeg` hanya dibutuhkan untuk perintah `uhd` (memotong video > 2 detik). Set `FFMPEG=/path/ke/ffmpeg` kalau tidak ada di PATH.
+Kalau muncul deretan `PASS`, berarti CLI-nya sehat.
 
-## Pemakaian
+---
+
+## 2. Langkah paling cepat
+
+### Foto → AI UHD
 
 ```bash
-# bantuan
-node wink.mjs help
+node wink.mjs run ai-uhd foto.jpg --out foto-uhd.jpg
+```
 
-# daftar semua fitur (33 fitur: 21 foto, 12 video)
+### Foto → 4K
+
+```bash
+node wink.mjs run super-res foto.jpg --gear 4k --out foto-4k.jpg
+```
+
+### Video → HD repair
+
+```bash
+node wink.mjs hd video.mp4 --level 2 --out video-hd.mp4
+```
+
+### Video → 1080p
+
+```bash
+node wink.mjs run super-res-video video.mp4 --out video-1080p.mp4
+```
+
+### Video panjang → AI UHD 1440p
+
+```bash
+node wink.mjs uhd video.mp4 --out video-aiuhd.mp4 --jobs 3
+```
+
+> Jalankan perintah dari folder tempat `wink.mjs` berada (folder repo ini), atau pakai path lengkap ke `wink.mjs`.
+
+---
+
+## 3. Melihat daftar fitur
+
+```bash
 node wink.mjs list
-node wink.mjs list --media video --json
-
-# cek file lokal
-node wink.mjs info klip.mp4
-
-# HD repair level 1-4
-node wink.mjs hd klip.mp4 --level 2
-
-# fitur tertentu
-node wink.mjs run super-res foto.jpg --gear 4k --out hasil.jpg
-node wink.mjs run old-photo-restore lama.jpg
-node wink.mjs run super-res-video klip.mp4
-node wink.mjs run frame-interpolation klip.mp4
-
-# AI UHD untuk video panjang (otomatis pecah <= 2 detik lalu gabung lagi)
-node wink.mjs uhd klip.mp4 --out klip-aiuhd.mp4 --jobs 3
-
-# uji rencana tanpa mengirim apa pun ke server
-node wink.mjs run anime-repair gambar.jpg --dry-run
-
-# satu folder penuh dengan satu fitur
-node wink.mjs batch ./input --feature denoise-video --out ./hasil --report laporan.json
-
-# cek offline
-node wink.mjs selftest
 ```
 
-## Opsi umum
+Contoh bagian dari hasilnya:
+
+```
+feature                media  judul                           gear
+---------------------  -----  ------------------------------  --------------
+ai-uhd                 photo  AI UHD (photo)                  -
+ai-uhd-video           video  AI UHD (video)                  -
+anime-repair           photo  Anime repair                    -
+...
+super-res              photo  Super resolution (photo)        1080p/2k/4k/8k
+super-res-video        video  Super resolution 1080P (video)  1080p
+...
+33 fitur. pakai: wink run <feature> <file>
+```
+
+Arti kolomnya:
+
+| Kolom | Arti |
+|---|---|
+| `feature` | nama fitur yang dipakai di perintah `run` |
+| `media` | `photo` atau `video`; fitur hanya bisa dipakai untuk jenis ini |
+| `judul` | nama fitur di aplikasi Wink |
+| `gear` | pilihan ukuran (kalau ada); dipakai dengan `--gear` |
+
+Variasi:
+
+```bash
+node wink.mjs list --media photo      # hanya foto
+node wink.mjs list --media video      # hanya video
+node wink.mjs list --json             # keluaran JSON
+```
+
+Melihat info file sebelum diproses:
+
+```bash
+node wink.mjs info foto.jpg video.mp4
+```
+
+```
+file      jenis  ukuran  mime        durasi
+--------  -----  ------  ----------  ------
+foto.jpg  photo  246x187 image/jpeg  -
+video.mp4 video  360x360 video/mp4   24.1s
+```
+
+---
+
+## 4. Bedanya HD, AI UHD, dan Super Resolution
+
+Banyak yang bingung di sini, jadi dibedakan ya:
+
+| Perintah | Untuk | Hasil | Kapan dipakai |
+|---|---|---|---|
+| `hd <file> --level 1..4` | foto & video | Perbaikan kualitas. Untuk foto, level 4 = AI UHD (tipe 55). Untuk video, level 1 **tidak** menaikkan resolusi | pingin "diperbaiki" tanpa target ukuran |
+| `run ai-uhd <foto>` | foto | AI UHD foto, sekitar 2x (tipe 55) | foto blur kecil mau jadi lebih besar & jelas |
+| `run super-res <foto> --gear 1080p\|2k\|4k\|8k` | foto | Ukuran panjang sisi hasil 1080p / 2K / 4K / 8K (tipe 6) | pingin resolusi target tertentu |
+| `run super-res-video <video>` | video | 1080p (tipe 5), cocok untuk video panjang | video mau jadi 1080p |
+| `run ai-uhd-video <video>` | video | AI UHD video (tipe 54). Guest dibatasi server **maks 2 detik** | video pendek <= 2 detik |
+| `uhd <video>` | video | AI UHD untuk video panjang: otomatis dipotong <= 1,9 detik, diproses satu per satu, lalu digabung lagi | video > 2 detik pingin AI UHD |
+
+Contoh hasil ukuran yang sudah teruji:
+
+- `super-res` foto 246x187 dengan gear `4k` → sisi panjang 4K.
+- `ai-uhd` klip video 360x360 → 1440x1440 (2 detik).
+- `super-res-video` video 360x360 24 detik → 1080x1080.
+- `uhd` video 360x360 24 detik → 1440x1440 (13 potongan).
+
+---
+
+## 5. Cara membaca keluaran terminal
+
+Contoh menjalankan:
+
+```bash
+node wink.mjs run quality-hd foto.png --out hasil.png
+```
+
+Keluaran:
+
+```
+Quality HD (quality-hd, tipe 2, photo)
+  input  : foto.png
+  media  : photo 128x128 image/png
+  output : hasil.png
+  opsi   : {"feature":"quality-hd","params":{"width":"128","height":"128","size":"45310"},"scenario":"plain","type":"2","video":false}
+  preview: {"type":"2",...}
+poll 1 done 100% eta 2s alg 1s
+  unduh selesai 9385 bytes
+OK quality-hd -> hasil.png (9.2 KB, 10s)
+```
+
+| Baris | Artinya |
+|---|---|
+| `input` | file yang dikirim |
+| `media` | ukuran & jenis file yang terbaca |
+| `output` | lokasi hasil |
+| `opsi` | parameter yang dikirim ke server |
+| `preview` | contoh form delivery yang akan dikirim (dibuat tanpa jaringan) |
+| `poll N ...` | status tugas di server: `queued` (antre), `running`, `done` |
+| `unduh selesai N bytes` | hasil berhasil dikunduh |
+| `OK <fitur> -> <file> (ukuran, waktu)` | selesai; file tersimpan |
+
+Catatan penting: kalau `--out` tidak diberikan, ekstensi hasil mengikuti file yang dikembalikan server. Contoh: input `foto.png`, hasil server JPEG, maka filenya menjadi `foto.quality-hd.jpeg`. Kalau `--out` diberikan, nama itu dipakai apa adanya.
+
+Kalau unduhan gagal (koneksi lambat/putus), tugas tidak dianggap gagal. CLI tetap mencetak `OK`, menampilkan URL hasil, dan perintah `curl` untuk mengunduh manual:
+
+```
+OK super-res-video -> https://.../result.mp4 (12s)
+  unduh gagal: ...
+  simpan manual: curl -L -o "hasil.mp4" "https://.../result.mp4"
+```
+
+---
+
+## 6. Uji rencana tanpa mengirim ke server
+
+Tambahkan `--dry-run` di perintah `run`, `hd`, atau `uhd`:
+
+```bash
+node wink.mjs run ai-uhd foto.jpg --dry-run
+node wink.mjs uhd video.mp4 --dry-run
+```
+
+CLI akan membaca file, menampilkan fitur yang dipilih, ukuran media yang terbaca, lokasi output, dan form yang akan dikirim — tanpa request ke server sama sekali.
+
+---
+
+## 7. Memproses banyak file / satu folder
+
+Satu perintah dengan beberapa file:
+
+```bash
+node wink.mjs run quality-hd foto1.jpg foto2.jpg --out ./hasil
+```
+
+Satu folder penuh dengan fitur yang sama:
+
+```bash
+node wink.mjs batch ./input --feature quality-hd --out ./hasil --report laporan.json
+```
+
+- Hanya file yang jenisnya cocok (foto untuk fitur foto, video untuk fitur video) yang diproses.
+- `--report laporan.json` menyimpan hasil tiap file.
+- `--limit 5` membatasi jumlah file.
+
+---
+
+## 8. Opsi umum
 
 | Opsi | Arti |
 |---|---|
-| `--poll-ms N` | interval polling status |
-| `--timeout-ms N` | batas tunggu per tugas |
-| `--out path` | lokasi hasil (file, atau folder untuk beberapa input) |
-| `--no-download` | jangan unduh hasil, tampilkan URL saja |
+| `--out path` | lokasi hasil (file untuk satu input, folder untuk banyak input) |
+| `--dry-run` | tampilkan rencana tanpa mengirim ke server |
+| `--json` | keluaran JSON untuk diproses program lain |
+| `--poll-ms N` | interval polling status (default 5000) |
+| `--timeout-ms N` | batas tunggu per tugas (default 900000 = 15 menit) |
+| `--no-download` | jangan unduh hasil, cukup tampilkan URL |
 | `--download-attempts N` | jumlah percobaan ulang unduhan (default 5) |
-| `--download-idle-ms N` | batas diam saat unduh sebelum dicoba lagi (default 60000) |
-| `--gid ID` | pakai device id tamu tertentu |
-| `--json` | keluaran JSON |
+| `--download-idle-ms N` | batas diam saat unduh sebelum dicoba ulang (default 60000) |
+| `--gid ID` | pakai device id tamu tertentu (angka) |
+| `--gear 1080p\|2k\|4k\|8k` | ukuran untuk fitur yang punya gear (foto: `super-res`) |
+| `--chunk 1.9` | ukuran potongan (detik) untuk perintah `uhd` |
+| `--jobs 3` | jumlah potongan AI UHD yang diproses bersamaan di `uhd` |
+| `--keep-temp` | simpan file sementara saat `uhd` (untuk debug) |
+| `--level 1..4` | level HD untuk perintah `hd` |
 
-Kalau unduhan tetap gagal, perintah tetap dianggap berhasil: URL hasil dan perintah `curl` untuk mengunduh manual dicetak ke terminal. Unduhan besar otomatis dilanjutkan (HTTP Range) kalau koneksi terputus.
+---
 
-## Katalog fitur
+## 9. Kalau ada masalah (FAQ)
+
+**`delivery failed ... code 1999` atau `gid-renew code 1999`**
+Server sedang membatasi perangkat ini. CLI otomatis mengganti device id tamu dan mencoba lagi. Kalau masih gagal setelah beberapa kali, tunggu 1-2 menit lalu jalankan ulang, atau coba `--gid <angka acak>`.
+
+**`当前只能导入不超过2s视频` (hanya video max 2 detik)**
+Itu batas server untuk AI UHD video guest. Pakai perintah `uhd` (memotong video otomatis) atau `super-res-video` untuk 1080p tanpa batas 2 detik.
+
+**`timeout waiting for result`**
+Tugas belum selesai dalam batas waktu. Naikkan: `--timeout-ms 1800000`. Atau cek lagi dengan `--poll-ms 10000`.
+
+**`unduh gagal` / `fetch failed`**
+Koneksi ke server hasil sedang lambat/putus. CLI sudah mencoba ulang dan melanjutkan unduhan otomatis (HTTP Range). Kamu juga bisa mengunduh manual dari URL yang dicetak, atau jalankan ulang dengan `--download-attempts 10 --download-idle-ms 120000`.
+
+**`ffmpeg tidak ditemukan` saat `uhd`**
+Pasang ffmpeg, atau set env `FFMPEG` ke path lengkap `ffmpeg`/`ffmpeg.exe`.
+
+**`format tidak dikenali`**
+Format file belum didukung. Foto: JPG/JPEG/PNG. Video: MP4.
+
+**`fitur "..." untuk video, file ini photo`**
+Fitur yang dipilih tidak cocok dengan file. Lihat kolom `media` di `node wink.mjs list`.
+
+**Video terpotong durasinya / status `queued 97%` lama**
+Server kadang antre lama. Tunggu; CLI akan terus polling sampai `--timeout-ms`. Hasil tetap akan diunduh kalau sudah `done`.
+
+---
+
+## 10. Katalog fitur
 
 33 fitur tersedia: 21 untuk foto, 12 untuk video.
 
 - **Foto**: `ai-uhd`, `anime-repair`, `cinematic-photo`, `color-enhance`, `color-unify`, `concert-restore`, `de-gray`, `denoise`, `face-hd`, `game-repair`, `head-wrap`, `high-blur-restore`, `night-enhance`, `old-photo-restore`, `portrait-enhance`, `product-repair`, `quality-hd`, `super-res` (gear `1080p`/`2k`/`4k`/`8k`), `text-chart-repair`, `text-erase`, `watermark-erase`
 - **Video**: `ai-uhd-video`, `anime-repair-video`, `color-enhance-video`, `concert-restore-video`, `cutout`, `denoise-video`, `expand-video`, `frame-interpolation`, `night-enhance-video`, `product-repair-video`, `super-res-video`, `watermark-erase-video`
 
-## Catatan
+Lihat daftar lengkap beserta judulnya dengan `node wink.mjs list`.
 
-- Server membatasi AI UHD video untuk guest maksimal 2 detik per impor. Perintah `uhd` memotong video menjadi potongan <= 1,9 detik, memproses tiap potongan, lalu menggabungkannya kembali.
-- `hd` level 1 pada video tidak menaikkan resolusi (output tetap ukuran input, hanya bitrate naik). Untuk upscale gunakan `super-res-video` (1080p) atau `uhd`.
-- Sebagian fitur katalog bisa lambat atau park di server; coba lagi atau ganti `--gid`.
-- Status VIP di akun Wink (kalau kamu login) tidak berubah. Ini alat pemrosesan, bukan pengubah akun.
-- File yang diproses terunggah ke cloud Meitu: file yang kamu kirim tersimpan di penyimpanan mereka.
-- Dokumentasi detail protokol vesdk ada di `wink-ai` (lihat Kredit).
+---
+
+## 11. Catatan penting
+
+- **Status VIP di akun Wink-mu tidak berubah.** Ini alat pemrosesan lewat API, bukan pengubah akun/langganan.
+- Server Wink membatasi AI UHD video guest maksimal 2 detik per impor. Perintah `uhd` mengakalinya dengan memotong video dan menggabungkan hasilnya.
+- `hd` level 1 pada video tidak menaikkan resolusi (output tetap ukuran input, hanya bitrate naik). Untuk upscale pakai `super-res-video` atau `uhd`.
+- Foto dengan resolusi sangat kecil hasilnya akan "dilebihkan" oleh AI; detailnya hasil rekonstruksi, bukan detail asli.
+- Sebagian fitur katalog bisa lambat atau park di server. Coba lagi atau ganti `--gid`.
+- File yang diproses **terunggah ke cloud Meitu**: file yang dikirim tersimpan di penyimpanan mereka.
+- Proyek ini tidak berafiliasi dengan Meitu atau Wink.
+
+---
+
+## 12. Struktur repo
+
+```
+wink-cli/
+├─ wink.mjs    CLI standalone (semua kode + engine vesdk, tanpa dependensi)
+├─ README.md
+├─ LICENSE      MIT
+└─ .gitignore
+```
+
+Sumber multi-file (kalau mau build ulang / ubah kode) ada di repo terpisah `wink-unlock`:
+`src/cli.js`, `src/args.js`, `src/catalog.js`, `src/plan.js`, `src/runner.js`,
+`src/video.js`, `src/uhd.js`, `src/batch.js`, `src/selftest.js`, `src/ui.js`,
+dengan engine `vendor/wink-ai`.
+
+Build ulang `wink.mjs` dari sumber:
+
+```bash
+cd wink-unlock
+npm install
+npm run build
+npm test
+```
+
+---
 
 ## Kredit & lisensi
 

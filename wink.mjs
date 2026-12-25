@@ -2503,7 +2503,7 @@ import os2 from "node:os";
 import path6 from "node:path";
 
 // src/args.js
-var BOOLEAN = /* @__PURE__ */ new Set(["json", "dry-run", "help", "yes", "verbose", "no-download"]);
+var BOOLEAN = /* @__PURE__ */ new Set(["json", "dry-run", "help", "yes", "verbose", "no-download", "keep-temp"]);
 function parse_args(argv) {
   const positionals = [];
   const flags = {};
