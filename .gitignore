@@ -1,0 +1,6 @@
+node_modules/
+hasil/
+*.part
+*.smol-partial
+*.log
+.DS_Store
