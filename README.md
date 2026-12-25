@@ -138,7 +138,96 @@ Contoh hasil ukuran yang sudah teruji:
 
 ---
 
-## 5. Cara membaca keluaran terminal
+## 5. Alur kerja di balik layar
+
+### A. Satu kali proses (`run`, `hd`, `batch`)
+
+```
+1. Baca file lokal
+   → deteksi jenis (foto: JPEG/PNG, video: MP4), ukuran, dimensi.
+   → untuk video fMP4 (moof/trun), durasi/fps/frame dihitung sendiri
+     karena header mvhd-nya 0.
+
+2. Pilih fitur
+   → nama fitur dipetakan ke wire type Wink, contoh:
+     quality-hd=2, super-res=6, super-res-video=5,
+     ai-uhd=55, ai-uhd-video=54, aneka fitur lain dari
+     katalog wink-ai yang dibundel di dalam wink.mjs (33 fitur).
+   → dibuat guest device id (gid) acak.
+
+3. Tanda tangani request
+   → sig = MD5(path + semua nilai terurut + secret + timestamp)
+     lalu nibble digit hex ditukar (0x0f <-> 0xf0).
+   → memakai client_id 1189857476, version 3.22.5, vesdk 7.11.4.
+
+4. Upload file
+   → GET  https://strategy.app.meitudata.com/upload/policy
+   → dapat token Qiniu → upload file ke storage Qiniu Meitu
+   → dapat source_url.
+
+5. Kirim tugas
+   → POST https://vesdk.meitu.com/meitu_ai/delivery
+     berisi source_url, type, width, height, size (+ duration, fps,
+     frames, orientation_tag untuk video; + sr_mode/classical untuk
+     fitur tertentu).
+   → server membalas msg_id.
+
+6. Tunggu hasil (polling)
+   → GET  https://vesdk.meitu.com/meitu_ai/query?msg_id=...
+     tiap --poll-ms (default 5 detik) sampai error_code = 0 dan
+     media_info_list[0].media_data berisi URL hasil.
+   → kalau server membalas error 1999 (dibatasi), gid diperbarui
+     otomatis lalu delivery diulang dengan jeda bertahap.
+
+7. Unduh hasil
+   → URL hasil diunduh dengan HTTP Range ke file .part
+     (resume otomatis, maks 5 percobaan, idle 60 detik).
+   → disimpan ke --out; kalau --out tidak ada, nama default +
+     ekstensi mengikuti file hasil server (mis. .jpeg).
+   → kalau semua percobaan gagal, URL + perintah curl tetap ditampilkan.
+```
+
+### B. AI UHD video panjang (`uhd`)
+
+```
+1. Baca durasi video (fMP4-aware).
+2. ffmpeg memotong video dengan -ss / -t menjadi N potongan
+   berukuran sama ≤ 1,9 detik (encode H.264 + AAC).
+3. Tiap potongan melewati alur A dengan fitur ai-uhd-video
+   (type 54, classical=1), sampai --jobs potongan sekaligus.
+4. Semua potongan harus terunduh; kalau ada yang gagal, file
+   sementara disimpan agar bisa diulang.
+5. ffmpeg concat demuxer menggabungkan semua hasil (stream copy)
+   menjadi satu MP4 di --out.
+6. Folder sementara dihapus, kecuali --keep-temp.
+```
+
+### C. Penentuan pilihan di `list`, `info`, `--dry-run`
+
+- `list` membaca katalog fitur in-memory, tanpa jaringan.
+- `info` membaca fakta media dari file lokal, tanpa jaringan.
+- `--dry-run` membangun rencana lengkap (fitur, ukuran, output, preview form delivery) tetapi **tidak mengirim request apa pun**.
+
+Contoh hasil `--dry-run` untuk video:
+
+```bash
+node wink.mjs run ai-uhd-video chess.mp4 --dry-run
+```
+
+```
+AI UHD (video) (ai-uhd-video, tipe 54, video)
+  input  : chess.mp4
+  media  : video 360x360 video/mp4
+  output : chess.ai-uhd-video.mp4
+  opsi   : {"feature":"ai-uhd-video","params":{"width":"360","height":"360","size":"886815","duration":"24100","fps":"30","frames":"723","orientation_tag":"0","classical":"1"},"scenario":"plain","type":"54","video":true}
+  preview: {"type":"54","source_url":"https://example.invalid/source.jpg","media_info":"{}","j420_trans":"0","classical":"1","width":"360","height":"360","size":"886815","duration":"24100","fps":"30","frames":"723","orientation_tag":"0"}
+```
+
+Perhatikan `source_url` di `preview` masih placeholder `https://example.invalid/source.jpg` karena belum ada upload; saat dijalankan sungguhan, URL itu diganti hasil upload ke Qiniu.
+
+---
+
+## 6. Cara membaca keluaran terminal
 
 Contoh menjalankan:
 
@@ -183,7 +272,7 @@ OK super-res-video -> https://.../result.mp4 (12s)
 
 ---
 
-## 6. Uji rencana tanpa mengirim ke server
+## 7. Uji rencana tanpa mengirim ke server
 
 Tambahkan `--dry-run` di perintah `run`, `hd`, atau `uhd`:
 
@@ -196,7 +285,7 @@ CLI akan membaca file, menampilkan fitur yang dipilih, ukuran media yang terbaca
 
 ---
 
-## 7. Memproses banyak file / satu folder
+## 8. Memproses banyak file / satu folder
 
 Satu perintah dengan beberapa file:
 
@@ -216,7 +305,7 @@ node wink.mjs batch ./input --feature quality-hd --out ./hasil --report laporan.
 
 ---
 
-## 8. Opsi umum
+## 9. Opsi umum
 
 | Opsi | Arti |
 |---|---|
@@ -237,7 +326,7 @@ node wink.mjs batch ./input --feature quality-hd --out ./hasil --report laporan.
 
 ---
 
-## 9. Kalau ada masalah (FAQ)
+## 10. Kalau ada masalah (FAQ)
 
 **`delivery failed ... code 1999` atau `gid-renew code 1999`**
 Server sedang membatasi perangkat ini. CLI otomatis mengganti device id tamu dan mencoba lagi. Kalau masih gagal setelah beberapa kali, tunggu 1-2 menit lalu jalankan ulang, atau coba `--gid <angka acak>`.
@@ -265,7 +354,7 @@ Server kadang antre lama. Tunggu; CLI akan terus polling sampai `--timeout-ms`. 
 
 ---
 
-## 10. Katalog fitur
+## 11. Katalog fitur
 
 33 fitur tersedia: 21 untuk foto, 12 untuk video.
 
@@ -276,19 +365,26 @@ Lihat daftar lengkap beserta judulnya dengan `node wink.mjs list`.
 
 ---
 
-## 11. Catatan penting
+## 12. Catatan penting & batasan
 
 - **Status VIP di akun Wink-mu tidak berubah.** Ini alat pemrosesan lewat API, bukan pengubah akun/langganan.
-- Server Wink membatasi AI UHD video guest maksimal 2 detik per impor. Perintah `uhd` mengakalinya dengan memotong video dan menggabungkan hasilnya.
+- **Batas 2 detik hanya per impor** untuk AI UHD video guest. `uhd` memotong video ≤ 1,9 detik, memproses semuanya, lalu menggabungkan kembali sehingga durasi hasil = durasi penuh. Waktu proses tetap sebanding panjang video (1,5–6 menit per potongan 1,9 detik; video 24 detik dengan `--jobs 3` sekitar 30 menit).
+- **Selisih kecil durasi/frame** bisa terjadi pada hasil `uhd` (contoh: input 24,10 detik 723 frame → output 24,31 detik 728 frame) karena encode ulang per potongan dan penambahan frame di batas potongan.
 - `hd` level 1 pada video tidak menaikkan resolusi (output tetap ukuran input, hanya bitrate naik). Untuk upscale pakai `super-res-video` atau `uhd`.
 - Foto dengan resolusi sangat kecil hasilnya akan "dilebihkan" oleh AI; detailnya hasil rekonstruksi, bukan detail asli.
+- **Throttle/antrean server**: error `1999` atau status `queued` lama bisa terjadi kapan saja; CLI otomatis mengganti gid dan terus polling sampai `--timeout-ms` (default 15 menit).
+- **Timeout default 15 menit per tugas**. Untuk AI UHD atau video besar, naikkan: `--timeout-ms 1800000`.
+- **Format file**: foto JPG/JPEG/PNG, video MP4. Format lain ditolak dengan pesan `format tidak dikenali`.
+- **Ekstensi hasil** mengikuti file dari server kalau `--out` tidak diberikan (mis. input `.png` hasil `.jpeg`). Kalau `--out` diberikan, nama itu dipakai apa adanya.
+- **Unduhan lambat/terputus** tidak menghilangkan hasil: unduhan dilanjutkan otomatis (HTTP Range, `--download-attempts`, `--download-idle-ms`). Kalau tetap gagal, URL + perintah `curl` dicetak.
 - Sebagian fitur katalog bisa lambat atau park di server. Coba lagi atau ganti `--gid`.
 - File yang diproses **terunggah ke cloud Meitu**: file yang dikirim tersimpan di penyimpanan mereka.
-- Proyek ini tidak berafiliasi dengan Meitu atau Wink.
+- Proyek ini tidak berafiliasi dengan Meitu atau Wink. Pemakaian tunduk pada ketentuan layanan Wink/Meitu masing-masing.
+- Uji nyata yang dilakukan: Node 24 (Windows 10/11) dan Node 20.15.1 (Alpine Linux VM); video uji `chess.mp4` 360x360 24,1 detik; foto uji 246x187.
 
 ---
 
-## 12. Struktur repo
+## 13. Struktur repo
 
 ```
 wink-cli/
@@ -298,7 +394,7 @@ wink-cli/
 └─ .gitignore
 ```
 
-Sumber multi-file (kalau mau build ulang / ubah kode) ada di repo terpisah `wink-unlock`:
+Sumber multi-file (kalau mau build ulang / ubah kode) ada di folder terpisah `wink-unlock`:
 `src/cli.js`, `src/args.js`, `src/catalog.js`, `src/plan.js`, `src/runner.js`,
 `src/video.js`, `src/uhd.js`, `src/batch.js`, `src/selftest.js`, `src/ui.js`,
 dengan engine `vendor/wink-ai`.
